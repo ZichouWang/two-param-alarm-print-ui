@@ -2,7 +2,7 @@
 
 固定版本：AGP 8.4.2 + Gradle 8.6 + Gradle JDK 17
 
-> **分工 A 整改状态（2026-12-29 更新）**：本工程已接入 A 的正式 `AlarmRecorder` / `HealthStatsProvider`，报警经 B `HealthRepository.insertSession` 落 SQLite，报告统计不再使用 Mock，报警提示音在活动报警期间循环。最新改动已推送到 PR #12；由于 #15（r5）尚未合入 main，PR #12 当前是 base 为 r5 的堆叠 PR，待 #15 合入后再改 base=main。完整整改清单、验证数字、仍待 C 确认的配置/蓝牙/解析器事项见 [A_INTEGRATION_REPORT.md](A_INTEGRATION_REPORT.md)。第 5 节保留 r5 交付时的历史描述。
+> **分工 A 整改状态（2026-12-29 晚更新）**：本工程已接入 A 的正式 `AlarmRecorder` / `HealthStatsProvider`，报警经 B `HealthRepository.insertSession` 落 SQLite，报告统计不再使用 Mock。实时报警改为每次有效异常立即报警一次，不再连续计数或 15 分钟复测；提示音完整播放两遍后停止。此前循环版已推送到 PR #12，但本次“单次异常立即报警/两遍音频”改动按用户要求**仅保留在本地 A 分支，尚未推送**；用户要求把 r5 与 A 合并到 Android Studio 当前主程序的本地 `main`。完整整改清单、验证数字、仍待 C 确认的配置/蓝牙/解析器事项见 [A_INTEGRATION_REPORT.md](A_INTEGRATION_REPORT.md)。第 5 节保留 r5 交付时的历史描述。
 ## 1\. 项目简介
 NIBPMonitor 是一个 Android 医疗信号采集应用：通过蓝牙连接采集设备，读取并显示双通道体温、无创血压（袖带压、收缩压、舒张压、平均压、脉率）等数据。
 仓库描述里的项目目标是“两参（BloodPressure \& Temperature）信号处理、参数超限报警与报警记录打印系统”；当前源码以采集显示链路为主，具体功能以代码为准。
@@ -66,7 +66,7 @@ NIBPMonitor/
 * **数据层**：`nibpmonitor.db` v1（`measurement` / `alarm` / `waveform`），`MeasurementDao` / `AlarmDao` / `WaveformDao`，单线程 `HealthRepository`；血压测量完成时旁路写入测量，报警由 A 的 `ModuleAAlarmRecorder` 按配置快照评估后交 `insertSession` 原子关联落库，并写入 CUFF/TEMP1/TEMP2 波形。
 * **回顾 UI**：`HistoryListActivity`（倒序按日分组、**起止日期区间**筛选、顶部概览、空态、底部“趋势分析 / 生成报告”两个主操作）；`RecordDetailActivity`（全部字段、关联报警、自定义波形回放）；`TrendActivity`（单日趋势 + 区间总趋势与“区间分析”卡片）。空态历史页左下角另提供按需触发的“生成模拟记录”按钮（确认后追加最近 3 个完整日 18 条 `SIM-DEMO` 演示数据，不参与自动采集）。
 * **报告**：`HealthStatsProvider` + A 的 `AuxiliaryHealthStatsProvider`（单日/区间唯一正式实现，原 Mock 已删除）、`HealthEvaluator`、`DailyReportAssembler`（单日）、`RangeReportAssembler`（单日/区间）、`PdfDocument` 分页 PDF（`ReportPdfRenderer` / `ReportPagination`）、`PdfRenderer` 在线预览、`AppDirs.getReportsDir()` 唯一文件导出及显式失败/日志。区间 PDF 按日期分组明细、重复表头、页眉页脚与页码，标题为“多日健康报告（起 至 止）”。
-* **报警提示音**：实时主报警或复测提醒产生时，`AlarmSoundPlayer` 通过系统“闹钟”音频通道循环播放用户提供的 `res/raw/alarm_sound.mp3`（约 3.7 s），直到所有活动报警解除、配置重置或页面销毁；同一批 T1/T2/多类别提醒只触发一次，复测提醒从头重播，音频失败不阻断弹窗、状态栏通知或 B 的落库链路。
+* **实时报警与提示音**：每次有效异常立即报警一次（不再累计 3 次、不再 15 分钟复测），提示文案为“某某数据异常，数据仅供参考，请结合临床诊断。”；`AlarmSoundPlayer` 通过系统“闹钟”音频通道把用户提供的 `res/raw/alarm_sound.mp3`（约 3.7 s）完整播放两遍后自动停止。同一批 T1/T2/多类别异常只触发一次音频，新的异常会重新播放两遍；音频失败不阻断弹窗、状态栏通知或 B 的落库链路。
 * **入口**：主界面只保留“阈值与规则”“历史记录”两个按钮；报告统一从历史页“生成报告”进入，趋势/详情不再放独立报告入口。
 * **日期选择**：历史筛选与趋势统一使用 `CalendarDatePicker` 日历网格；区间筛选依次选择“开始日期”“结束日期”，开始晚于结束时自动交换。
 
