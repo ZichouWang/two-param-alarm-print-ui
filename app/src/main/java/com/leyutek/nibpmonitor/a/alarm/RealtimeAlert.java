@@ -5,7 +5,7 @@ package com.leyutek.nibpmonitor.a.alarm;
  *
  * <p>正式落库/报告使用 B 的 {@code AlarmRecord}，由 {@link ModuleAAlarmRecorder} 产生并经
  * {@code MeasurementRecorder → HealthRepository.insertSession} 关联 measurementId 后写入 SQLite。
- * 本类表示一次有效异常读数触发的一次实时提示，不写入 alarm 表，也不包含连续计数或复测计时。</p>
+ * 本类表示某个类别的异常周期首次异常触发的一次实时提示，不写入 alarm 表，也不包含连续计数或复测计时。</p>
  */
 public final class RealtimeAlert {
 

@@ -14,7 +14,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** A 实时报警：每次有效异常立即报警一次，不复用连续计数、复测计时或活动报警状态。 */
+/** A 实时报警：每个异常周期首次异常立即报警一次；持续异常不重复弹窗，恢复正常后可再次报警。 */
 public class AlarmRuleEngineTest {
 
     private static final String PATIENT = "P-A";
@@ -40,23 +40,38 @@ public class AlarmRuleEngineTest {
         assertTrue(alerts.get(1).title.contains("35.0"));
         assertEquals("T2 体温数据异常" + NOTICE, alerts.get(1).message);
 
-        // 有效正常不报警；下一次新的异常读数再次立即报警（没有活动状态阻止重复报警）。
+        // 同一异常周期内后续异常帧不再弹窗；有效正常结束周期后再次异常会重新报警。
+        assertTrue(engine.isAlarmActive(AlarmCategory.TEMPERATURE_T1));
+        assertTrue(engine.isAlarmActive(AlarmCategory.TEMPERATURE_T2));
+        assertTrue(engine.onTemperatureReading(temp(1_500L, 37.9, 35.1, true, true)).isEmpty());
         assertTrue(engine.onTemperatureReading(temp(2_000L, 36.5, 36.5, true, true)).isEmpty());
+        assertFalse(engine.isAlarmActive(AlarmCategory.TEMPERATURE_T1));
+        assertFalse(engine.isAlarmActive(AlarmCategory.TEMPERATURE_T2));
         List<RealtimeAlert> again = engine.onTemperatureReading(
                 temp(3_000L, 38.0, 35.0, true, true));
         assertEquals(2, again.size());
     }
 
     @Test
-    public void sameEventIsDeduplicatedButNextNewAbnormalEventAlertsAgain() {
+    public void sameEventIsDeduplicatedAndSustainedAbnormalAlertsOncePerEpisode() {
         AlarmRuleEngine engine = new AlarmRuleEngine(config().build());
         assertEquals(2, engine.onTemperatureReading(temp(1_000L, 38.0, 35.0, true, true)).size());
         assertTrue(engine.onTemperatureReading(temp(1_000L, 38.0, 35.0, true, true)).isEmpty());
-        assertEquals(2, engine.onTemperatureReading(temp(1_001L, 38.1, 34.9, true, true)).size());
+        assertTrue(engine.onTemperatureReading(temp(1_001L, 38.1, 34.9, true, true)).isEmpty());
+
+        // T1 恢复正常只结束 T1 周期；T2 持续异常保持活动且不重复弹窗。
+        assertTrue(engine.onTemperatureReading(temp(2_000L, 36.5, 34.9, true, true)).isEmpty());
+        assertFalse(engine.isAlarmActive(AlarmCategory.TEMPERATURE_T1));
+        assertTrue(engine.isAlarmActive(AlarmCategory.TEMPERATURE_T2));
+        assertTrue(engine.onTemperatureReading(temp(2_500L, 36.5, 34.8, true, true)).isEmpty());
+
+        assertTrue(engine.onTemperatureReading(temp(3_000L, 36.5, 36.5, true, true)).isEmpty());
+        assertFalse(engine.isAlarmActive(AlarmCategory.TEMPERATURE_T2));
+        assertEquals(2, engine.onTemperatureReading(temp(4_000L, 38.0, 35.0, true, true)).size());
     }
 
     @Test
-    public void bloodPressureAndPulseAlertIndependentlyOnEveryValidReading() {
+    public void bloodPressureAndPulseAlertIndependentlyOncePerEpisode() {
         AlarmRuleEngine engine = new AlarmRuleEngine(config().consecutiveAbnormalCount(50).build());
         List<RealtimeAlert> alerts = engine.onBloodPressureReading(
                 bp(1_000L, 140, 112, 130, 50));
@@ -73,6 +88,8 @@ public class AlarmRuleEngineTest {
         assertTrue(pulse.title.contains("50"));
         assertEquals("脉搏数据异常" + NOTICE, pulse.message);
 
+        // 同一异常周期内再次异常不重复弹窗。
+        assertTrue(engine.onBloodPressureReading(bp(1_500L, 141, 113, 130, 49)).isEmpty());
         assertTrue(engine.onBloodPressureReading(bp(2_000L, 120, 80, 93, 70)).isEmpty());
         List<RealtimeAlert> next = engine.onBloodPressureReading(bp(3_000L, 120, 80, 93, 101));
         assertEquals(1, next.size());

@@ -1,7 +1,7 @@
 package com.leyutek.nibpmonitor.a.alarm;
 
 /**
- * 分工 A 实时报警的监测类别（T1、T2、整体血压、脉率各自独立判定，每次异常立即报警）。
+ * 分工 A 实时报警的监测类别（T1、T2、整体血压、脉率各自独立判定并各自维护异常周期）。
  * 持久化报警行不按此分类，而按 B 的 AlarmRecord 稳定类型分通道/分级。
  */
 public enum AlarmCategory {

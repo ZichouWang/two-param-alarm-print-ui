@@ -545,7 +545,7 @@ public class MainActivity extends Activity {
         mAppLogger.info(TAG_ALARM, "通知权限未授予，经 PermissionHelper 发起申请: requested=" + requested);
     }
 
-    /** 一条新的有效体温包：T1/T2 分别判读；任一路异常立即产生该路的一次报警。 */
+    /** 一条新的有效体温包：T1/T2 分别判读；每路进入异常周期时只报警一次。 */
     public void handleNewTemperatureReading(TemperatureReading reading) {
         refreshConfigIfChanged();
         mLastTemperatureReading = reading;
@@ -556,17 +556,17 @@ public class MainActivity extends Activity {
                 && AuxiliaryCalculator.isValidTemperature(reading.t1Celsius);
         boolean t2Valid = reading.t2LeadConnected
                 && AuxiliaryCalculator.isValidTemperature(reading.t2Celsius);
-        if (t1Valid && !hasAlert(alerts, AlarmCategory.TEMPERATURE_T1)) {
+        if (t1Valid && !mAlarmEngine.isAlarmActive(AlarmCategory.TEMPERATURE_T1)) {
             mAlarmMessages.remove(AlarmCategory.TEMPERATURE_T1);
         }
-        if (t2Valid && !hasAlert(alerts, AlarmCategory.TEMPERATURE_T2)) {
+        if (t2Valid && !mAlarmEngine.isAlarmActive(AlarmCategory.TEMPERATURE_T2)) {
             mAlarmMessages.remove(AlarmCategory.TEMPERATURE_T2);
         }
         dispatchAlerts(alerts);
         refreshAlarmBanner();
     }
 
-    /** 一次测量结束的完整 NIBP 结果：血压与脉率分别判定，任一异常立即报警一次。 */
+    /** 一次测量结束的完整 NIBP 结果：血压与脉率各自进入异常周期时只报警一次。 */
     public void handleNewNibpReading(NibpReading reading) {
         refreshConfigIfChanged();
         mLastNibpReading = reading;
@@ -577,11 +577,11 @@ public class MainActivity extends Activity {
                 && AuxiliaryCalculator.isValidBloodPressure(
                         reading.systolicMmHg, reading.diastolicMmHg);
         if (validBloodPressure) {
-            if (!hasAlert(alerts, AlarmCategory.BLOOD_PRESSURE)) {
+            if (!mAlarmEngine.isAlarmActive(AlarmCategory.BLOOD_PRESSURE)) {
                 mAlarmMessages.remove(AlarmCategory.BLOOD_PRESSURE);
             }
             if (AuxiliaryCalculator.isValidPulse(reading.pulseRateBpm)
-                    && !hasAlert(alerts, AlarmCategory.PULSE)) {
+                    && !mAlarmEngine.isAlarmActive(AlarmCategory.PULSE)) {
                 mAlarmMessages.remove(AlarmCategory.PULSE);
             }
         }
@@ -856,13 +856,6 @@ public class MainActivity extends Activity {
             mAlarmBannerTextView.setText(sb.toString());
             mAlarmBannerTextView.setVisibility(View.VISIBLE);
         }
-    }
-
-    private static boolean hasAlert(List<RealtimeAlert> alerts, AlarmCategory category) {
-        for (RealtimeAlert alert : alerts) {
-            if (alert.category == category) return true;
-        }
-        return false;
     }
 
     private void enqueueAlarmDialog(RealtimeAlert alert) {
