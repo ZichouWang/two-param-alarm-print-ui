@@ -562,6 +562,21 @@ public class MainActivity extends Activity {
         if (t2Valid && !mAlarmEngine.isAlarmActive(AlarmCategory.TEMPERATURE_T2)) {
             mAlarmMessages.remove(AlarmCategory.TEMPERATURE_T2);
         }
+        // 每个类别首次进入异常周期都会产生一次报警；同一次报警同时落一条体温异常记录。
+        // 体温异常不依赖 NIBP 是否已经开始/完成，否则只有体温报警时数据库中不会有记录。
+        boolean temperatureAlert = false;
+        for (RealtimeAlert alert : alerts) {
+            if (alert.category == AlarmCategory.TEMPERATURE_T1
+                    || alert.category == AlarmCategory.TEMPERATURE_T2) {
+                temperatureAlert = true;
+                break;
+            }
+        }
+        if (temperatureAlert) {
+            mMeasurementRecorder.saveTemperatureAlert(
+                    (float) reading.t1Celsius, reading.t1LeadConnected,
+                    (float) reading.t2Celsius, reading.t2LeadConnected);
+        }
         dispatchAlerts(alerts);
         refreshAlarmBanner();
     }
